@@ -1,0 +1,28 @@
+name: Ambil data
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 23 * * *"
+permissions:
+  contents: write
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unduh data
+        env:
+          TOKEN: ${{ secrets.FD_TOKEN }}
+        run: |
+          mkdir -p data
+          api=https://api.football-data.org/v4/competitions
+          curl -f -H "X-Auth-Token: $TOKEN" $api/PL/standings -o data/klasemen.json
+          curl -f -H "X-Auth-Token: $TOKEN" $api/PL/matches -o data/liga.json
+          curl -f -H "X-Auth-Token: $TOKEN" $api/CL/matches -o data/ucl.json
+      - name: Simpan
+        run: |
+          git config user.name bot
+          git config user.email bot@users.noreply.github.com
+          git add data
+          git diff --cached --quiet || git commit -m "Perbarui data"
+          git push
