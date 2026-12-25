@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Football IQ</title>
+<style>
+body{font-family:Arial;background:#101828;color:white;max-width:400px;margin:auto;padding:20px;text-align:center}
+select{width:100%;padding:10px;border-radius:8px}
+img{width:70px;height:70px;object-fit:contain;margin:10px 25px}
+</style>
+<h2>FOOTBALL IQ</h2>
+<select id="laga" onchange="hitung()"></select>
+<div id="hasil">Memuat data...</div>
+<p><small>Perkiraan sederhana, bukan kepastian. Piala domestik belum dihitung. Data: football-data.org</small></p>
+
+<script>
+const url = "https://raw.githubusercontent.com/paceganteng64-cyber/footbal-iq/main/data/";
+const ambil = f => fetch(url + f + ".json").then(r => r.json());
+let tabel, liga, semua, depan;
+
+Promise.all([ambil("klasemen"), ambil("liga"), ambil("ucl")]).then(([k, l, u]) => {
+  tabel = k.standings.find(s => s.type === "TOTAL").table;
+  liga = l.matches;
+  semua = liga.concat(u.matches);
+  depan = liga.filter(m => ["SCHEDULED", "TIMED"].includes(m.status) && new Date(m.utcDate) > new Date())
+    .sort((a, b) => a.utcDate.localeCompare(b.utcDate)).slice(0, 20);
+  laga.innerHTML = depan.map((m, i) => "<option value=" + i + ">" +
+    new Date(m.utcDate).toLocaleDateString("id-ID") + " - " +
+    m.homeTeam.shortName + " vs " + m.awayTeam.shortName + "</option>").join("");
+  hitung();
+}).catch(() => hasil.textContent = "Data gagal dimuat");
+
+function rasio(id, sisi) {
+  let t = tabel.find(x => x.team.id === id);
+  let total = [t.won, t.draw, t.lost].map(v => v / (t.playedGames || 1));
+  let main = liga.filter(m => m.status === "FINISHED" && m[sisi + "Team"].id === id);
+  if (!main.length) return total;
+  let menang = sisi === "home" ? "HOME_TEAM" : "AWAY_TEAM";
+  let w = main.filter(m => m.score.winner === menang).length;
+  let s = main.filter(m => m.score.winner === "DRAW").length;
+  return [w, s, main.length - w - s].map((v, i) => (v / main.length + total[i]) / 2);
+}
+
+function istirahat(id, tanggal) {
+  let lalu = semua.filter(m => (m.homeTeam.id === id || m.awayTeam.id === id) &&
+    !["POSTPONED", "CANCELLED"].includes(m.status) && m.utcDate < tanggal)
+    .map(m => new Date(m.utcDate));
+  return lalu.length ? Math.round((new Date(tanggal) - Math.max(...lalu)) / 86400000) : 7;
+}
+
+function hitung() {
+  let m = depan[laga.value];
+  if (!m) { hasil.textContent = "Belum ada jadwal"; return; }
+  let A = m.homeTeam, B = m.awayTeam;
+  let a = rasio(A.id, "home"), b = rasio(B.id, "away");
+  let gol = id => {
+    let t = tabel.find(x => x.team.id === id);
+    return t.goalDifference / (t.playedGames || 1);
+  };
+  let g = Math.max(-0.3, Math.min(0.3, (gol(A.id) - gol(B.id)) * 0.15));
+  let h = [(a[0] + b[2]) / 2 * (1 + g), (a[1] + b[1]) / 2, (b[0] + a[2]) / 2 * (1 - g)];
+  let jumlah = h[0] + h[1] + h[2];
+  h = h.map(v => v / jumlah);
+  let ia = istirahat(A.id, m.utcDate), ib = istirahat(B.id, m.utcDate);
+  let geser = Math.max(-0.1, Math.min(0.1, (ia - ib) * 0.03));
+  geser = Math.max(-h[0], Math.min(h[2], geser));
+  h[0] += geser;
+  h[2] -= geser;
+  let nama = [A.shortName + " menang", "Seri", B.shortName + " menang"];
+  let warna = ["#22c55e", "#9ca3af", "#3b82f6"];
+  hasil.innerHTML = "<img src='" + A.crest + "'><img src='" + B.crest + "'>" +
+    h.map((v, i) => "<p>" + nama[i] + " " + Math.round(v * 100) + "%</p>" +
+      "<div style='height:12px;border-radius:6px;background:" + warna[i] + ";width:" + v * 100 + "%'></div>").join("") +
+    "<p>Istirahat: " + A.shortName + " " + ia + " hari, " + B.shortName + " " + ib + " hari</p>";
+}
+</script>
