@@ -1,1 +1,1 @@
-# footbal-iq
+# football-iq
