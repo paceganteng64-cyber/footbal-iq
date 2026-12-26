@@ -3,59 +3,44 @@
 <meta name="viewport" content="width=device-width">
 <title>Football IQ</title>
 <style>
-body{font-family:Arial;background:#101828;color:white;max-width:400px;margin:auto;padding:20px;text-align:center}
-select{width:100%;padding:10px;border-radius:8px}
-img{width:70px;height:70px;object-fit:contain;margin:10px 25px}
+body{font-family:Arial;background:#101828;color:white;max-width:420px;margin:auto;padding:16px;text-align:center}
+select,button{padding:10px;border-radius:8px;border:none;margin:4px 0}
+select{width:100%}
+button{width:32%;background:#22c55e;color:white;font-weight:bold}
+table{width:100%;font-size:14px}
+img{width:60px;height:60px;object-fit:contain;margin:10px 25px}
 .bar{height:10px;border-radius:5px}
 </style>
 <h2>FOOTBALL IQ</h2>
-<select id="laga" onchange="hitung()"></select>
+<select id="pilihLiga" onchange="muat()">
+<option value="PL">Liga Inggris</option><option value="PD">La Liga</option>
+<option value="SA">Serie A</option><option value="BL1">Bundesliga</option>
+<option value="FL1">Ligue 1</option></select>
+<button onclick="tab('prediksi')">Prediksi</button>
+<button onclick="tab('klasemen')">Klasemen</button>
+<button onclick="tab('akurasi')">Akurasi</button>
+<select id="laga" onchange="tab('prediksi')"></select>
 <div id="hasil">Memuat data...</div>
-<p><small>Perkiraan statistik, bukan kepastian dan bukan untuk taruhan. Piala domestik belum dihitung. Data: football-data.org</small></p>
+<p><small>Perkiraan statistik, bukan untuk taruhan. Piala domestik belum dihitung. Data: football-data.org</small></p>
 
 <script>
 const url = "https://raw.githubusercontent.com/paceganteng64-cyber/footbal-iq/main/data/";
 const ambil = f => fetch(url + f + ".json").then(r => r.json());
-let selesai, semua, depan, rataK, rataT;
+let selesai = [], semua = [], depan = [];
 
-Promise.all([ambil("liga"), ambil("ucl")]).then(([l, u]) => {
-  semua = l.matches.concat(u.matches);
-  selesai = l.matches.filter(m => m.status === "FINISHED")
-    .sort((a, b) => a.utcDate.localeCompare(b.utcDate));
-  let rata = s => selesai.length ? selesai.reduce((n, m) => n + m.score.fullTime[s], 0) / selesai.length : 1.35;
-  rataK = rata("home");
-  rataT = rata("away");
-  depan = l.matches.filter(m => ["SCHEDULED", "TIMED"].includes(m.status) && new Date(m.utcDate) > new Date())
-    .sort((a, b) => a.utcDate.localeCompare(b.utcDate)).slice(0, 20);
-  laga.innerHTML = depan.map((m, i) => "<option value=" + i + ">" +
-    new Date(m.utcDate).toLocaleDateString("id-ID") + " - " +
-    m.homeTeam.shortName + " vs " + m.awayTeam.shortName + "</option>").join("");
-  hitung();
-}).catch(() => hasil.textContent = "Data gagal dimuat");
-
-function gol(id, sisi) {
-  let lawan = sisi === "home" ? "away" : "home";
-  let main = selesai.filter(m => m[sisi + "Team"].id === id);
-  let rata = (s, dasar) => (main.reduce((n, m) => n + m.score.fullTime[s], 0) + 5 * dasar) / (main.length + 5);
-  return {
-    cetak: rata(sisi, sisi === "home" ? rataK : rataT),
-    bobol: rata(lawan, sisi === "home" ? rataT : rataK)
-  };
-}
-
-function form(id) {
-  return selesai.filter(m => m.homeTeam.id === id || m.awayTeam.id === id).slice(-5).map(m => {
-    if (m.score.winner === "DRAW") return "S";
-    let kandang = m.homeTeam.id === id;
-    return (m.score.winner === "HOME_TEAM") === kandang ? "M" : "K";
-  }).join(" ") || "-";
-}
-
-function istirahat(id, tanggal) {
-  let lalu = semua.filter(m => (m.homeTeam.id === id || m.awayTeam.id === id) &&
-    !["POSTPONED", "CANCELLED"].includes(m.status) && m.utcDate < tanggal)
-    .map(m => new Date(m.utcDate));
-  return lalu.length ? Math.round((new Date(tanggal) - Math.max(...lalu)) / 86400000) : 7;
+function muat() {
+  hasil.textContent = "Memuat data...";
+  Promise.all([ambil(pilihLiga.value), ambil("CL")]).then(([l, u]) => {
+    semua = l.matches.concat(u.matches);
+    selesai = l.matches.filter(m => m.status === "FINISHED")
+      .sort((a, b) => a.utcDate.localeCompare(b.utcDate));
+    depan = l.matches.filter(m => ["SCHEDULED", "TIMED"].includes(m.status) && new Date(m.utcDate) > new Date())
+      .sort((a, b) => a.utcDate.localeCompare(b.utcDate)).slice(0, 20);
+    laga.innerHTML = depan.map((m, i) => "<option value=" + i + ">" +
+      new Date(m.utcDate).toLocaleDateString("id-ID") + " - " +
+      m.homeTeam.shortName + " vs " + m.awayTeam.shortName + "</option>").join("");
+    tab("prediksi");
+  }).catch(() => hasil.textContent = "Data gagal dimuat");
 }
 
 function poisson(k, l) {
@@ -64,44 +49,97 @@ function poisson(k, l) {
   return p;
 }
 
-function baris(nama, v, warna) {
-  return "<p>" + nama + " " + Math.round(v * 100) + "%</p><div class='bar' style='background:" +
-    warna + ";width:" + v * 100 + "%'></div>";
+function istirahat(id, tanggal) {
+  let t = semua.filter(m => (m.homeTeam.id === id || m.awayTeam.id === id) &&
+    !["POSTPONED", "CANCELLED"].includes(m.status) && m.utcDate < tanggal)
+    .map(m => new Date(m.utcDate));
+  return t.length ? Math.round((new Date(tanggal) - Math.max(...t)) / 86400000) : 7;
 }
 
-function hitung() {
-  let m = depan[laga.value];
-  if (!m) { hasil.textContent = "Belum ada jadwal"; return; }
-  let A = m.homeTeam, B = m.awayTeam;
-  let a = gol(A.id, "home"), b = gol(B.id, "away");
-  let ia = istirahat(A.id, m.utcDate), ib = istirahat(B.id, m.utcDate);
+function prediksi(m) {
+  let lalu = selesai.filter(x => x.utcDate < m.utcDate);
+  let rata = s => lalu.length ? lalu.reduce((n, x) => n + x.score.fullTime[s], 0) / lalu.length : 1.35;
+  let rK = rata("home"), rT = rata("away");
+  let gol = (id, sisi) => {
+    let main = lalu.filter(x => x[sisi + "Team"].id === id);
+    let hit = (s, d) => (main.reduce((n, x) => n + x.score.fullTime[s], 0) + 5 * d) / (main.length + 5);
+    return sisi === "home" ? [hit("home", rK), hit("away", rT)] : [hit("away", rT), hit("home", rK)];
+  };
+  let a = gol(m.homeTeam.id, "home"), b = gol(m.awayTeam.id, "away");
+  let ia = istirahat(m.homeTeam.id, m.utcDate), ib = istirahat(m.awayTeam.id, m.utcDate);
   let lelah = Math.max(-0.08, Math.min(0.08, (ia - ib) * 0.02));
-  let xa = a.cetak * b.bobol / rataK * (1 + lelah);
-  let xb = b.cetak * a.bobol / rataT * (1 - lelah);
-  let menang = 0, seri = 0, kalah = 0, over = 0, btts = 0, total = 0, puncak = 0, skor = "";
+  let xa = a[0] * b[1] / (rK || 1) * (1 + lelah), xb = b[0] * a[1] / (rT || 1) * (1 - lelah);
+  let h = [0, 0, 0], over = 0, btts = 0, total = 0, puncak = 0, skor = "";
   for (let i = 0; i <= 10; i++) for (let j = 0; j <= 10; j++) {
     let p = poisson(i, xa) * poisson(j, xb);
     total += p;
-    if (i > j) menang += p; else if (i === j) seri += p; else kalah += p;
+    h[i > j ? 0 : i === j ? 1 : 2] += p;
     if (i + j > 2) over += p;
     if (i && j) btts += p;
     if (p > puncak) { puncak = p; skor = i + " - " + j; }
   }
-  let kuat = x => "serang " + x.toFixed(1) + " gol";
-  hasil.innerHTML = "<img src='" + A.crest + "'><img src='" + B.crest + "'>" +
-    baris(A.shortName + " menang", menang / total, "#22c55e") +
-    baris("Seri", seri / total, "#9ca3af") +
-    baris(B.shortName + " menang", kalah / total, "#3b82f6") +
-    "<h3>Prediksi gol</h3><p>Rata-rata harapan: " + xa.toFixed(1) + " - " + xb.toFixed(1) +
-    "<br>Skor paling mungkin: " + skor + "</p>" +
-    baris("Over 2.5", over / total, "#f59e0b") +
-    baris("Under 2.5", 1 - over / total, "#f59e0b") +
-    baris("Kedua tim cetak gol", btts / total, "#a855f7") +
-    "<h3>Kekuatan tim</h3><p>" + A.shortName + " (kandang): " + kuat(a.cetak) + ", kebobolan " + a.bobol.toFixed(1) +
-    "<br>" + B.shortName + " (tandang): " + kuat(b.cetak) + ", kebobolan " + b.bobol.toFixed(1) + "</p>" +
-    "<h3>5 laga liga terakhir</h3><p>" + A.shortName + ": " + form(A.id) +
-    "<br>" + B.shortName + ": " + form(B.id) +
-    "<br><small>M menang, S seri, K kalah. Paling kanan terbaru.</small></p>" +
-    "<p>Istirahat: " + ia + " hari vs " + ib + " hari</p>";
+  return { h: h.map(v => v / total), over: over / total, btts: btts / total, skor, xa, xb, a, b, ia, ib };
 }
+
+function form(id) {
+  return selesai.filter(m => m.homeTeam.id === id || m.awayTeam.id === id).slice(-5).map(m => {
+    if (m.score.winner === "DRAW") return "S";
+    return (m.score.winner === "HOME_TEAM") === (m.homeTeam.id === id) ? "M" : "K";
+  }).join(" ") || "-";
+}
+
+const baris = (nama, v, warna) => "<p>" + nama + " " + Math.round(v * 100) + "%</p><div class='bar' style='background:" +
+  warna + ";width:" + v * 100 + "%'></div>";
+
+function tab(t) {
+  laga.style.display = t === "prediksi" ? "" : "none";
+  if (t === "klasemen") return klasemen();
+  if (t === "akurasi") return akurasi();
+  let m = depan[laga.value];
+  if (!m) { hasil.textContent = "Belum ada jadwal"; return; }
+  let A = m.homeTeam, B = m.awayTeam, p = prediksi(m);
+  hasil.innerHTML = "<img src='" + A.crest + "'><img src='" + B.crest + "'>" +
+    baris(A.shortName + " menang", p.h[0], "#22c55e") + baris("Seri", p.h[1], "#9ca3af") +
+    baris(B.shortName + " menang", p.h[2], "#3b82f6") +
+    "<h3>Prediksi gol</h3><p>Harapan gol: " + p.xa.toFixed(1) + " - " + p.xb.toFixed(1) +
+    "<br>Skor paling mungkin: " + p.skor + "</p>" +
+    baris("Over 2.5", p.over, "#f59e0b") + baris("Under 2.5", 1 - p.over, "#f59e0b") +
+    baris("Kedua tim cetak gol", p.btts, "#a855f7") +
+    "<h3>Kekuatan tim</h3><p>" + A.shortName + " (kandang): cetak " + p.a[0].toFixed(1) + ", kebobolan " + p.a[1].toFixed(1) +
+    "<br>" + B.shortName + " (tandang): cetak " + p.b[0].toFixed(1) + ", kebobolan " + p.b[1].toFixed(1) + "</p>" +
+    "<h3>5 laga terakhir</h3><p>" + A.shortName + ": " + form(A.id) + "<br>" + B.shortName + ": " + form(B.id) +
+    "</p><p>Istirahat: " + p.ia + " hari vs " + p.ib + " hari</p>";
+}
+
+function klasemen() {
+  let t = {};
+  selesai.forEach(m => [["home", "away", m.homeTeam], ["away", "home", m.awayTeam]].forEach(([s, l, tim]) => {
+    let r = t[tim.id] = t[tim.id] || { nama: tim.shortName, main: 0, poin: 0, sg: 0, gol: 0 };
+    let g = m.score.fullTime[s], k = m.score.fullTime[l];
+    r.main++;
+    r.poin += g > k ? 3 : g === k ? 1 : 0;
+    r.sg += g - k;
+    r.gol += g;
+  }));
+  let urut = Object.values(t).sort((a, b) => b.poin - a.poin || b.sg - a.sg || b.gol - a.gol);
+  hasil.innerHTML = "<table><tr><th>#</th><th>Tim</th><th>Main</th><th>SG</th><th>Poin</th></tr>" +
+    urut.map((r, i) => "<tr><td>" + (i + 1) + "</td><td>" + r.nama + "</td><td>" + r.main +
+      "</td><td>" + r.sg + "</td><td>" + r.poin + "</td></tr>").join("") + "</table>";
+}
+
+function akurasi() {
+  let uji = selesai.slice(50), benar = 0, kandang = 0;
+  uji.forEach(m => {
+    let h = prediksi(m).h;
+    let asli = m.score.winner === "HOME_TEAM" ? 0 : m.score.winner === "DRAW" ? 1 : 2;
+    if (h.indexOf(Math.max(...h)) === asli) benar++;
+    if (asli === 0) kandang++;
+  });
+  let persen = n => Math.round(n / uji.length * 100) + "%";
+  hasil.innerHTML = uji.length ? "<h3>Uji pada " + uji.length + " laga musim ini</h3><p>Rumus benar: " +
+    benar + " (" + persen(benar) + ")</p><p>Pembanding, selalu tebak tuan rumah: " + persen(kandang) +
+    "</p><p><small>Simulasi: tiap laga ditebak hanya dengan data sebelum laga itu.</small></p>" : "Data belum cukup";
+}
+
+muat();
 </script>
