@@ -19,6 +19,7 @@ jobs:
             curl -f -H "X-Auth-Token: $TOKEN" https://api.football-data.org/v4/competitions/$k/matches -o data/$k.json
             sleep 7
           done
+          curl -f https://fantasy.premierleague.com/api/bootstrap-static/ -o data/pemain.json
       - name: Simpan
         run: |
           git config user.name bot
