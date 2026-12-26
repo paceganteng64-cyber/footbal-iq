@@ -15,10 +15,10 @@ jobs:
           TOKEN: ${{ secrets.FD_TOKEN }}
         run: |
           mkdir -p data
-          api=https://api.football-data.org/v4/competitions
-          curl -f -H "X-Auth-Token: $TOKEN" $api/PL/standings -o data/klasemen.json
-          curl -f -H "X-Auth-Token: $TOKEN" $api/PL/matches -o data/liga.json
-          curl -f -H "X-Auth-Token: $TOKEN" $api/CL/matches -o data/ucl.json
+          for k in PL PD SA BL1 FL1 CL; do
+            curl -f -H "X-Auth-Token: $TOKEN" https://api.football-data.org/v4/competitions/$k/matches -o data/$k.json
+            sleep 7
+          done
       - name: Simpan
         run: |
           git config user.name bot
