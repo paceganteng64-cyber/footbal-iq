@@ -143,3 +143,36 @@ function akurasi() {
 
 muat();
 </script>
+<script>
+const tabLama = tab;
+const dataPemain = ambil("pemain").catch(() => null);
+
+tab = function (t) {
+  tabLama(t);
+  if (t !== "prediksi" || pilihLiga.value !== "PL") return;
+  let m = depan[laga.value];
+  if (!m) return;
+  let kotak = document.createElement("div");
+  hasil.append(kotak);
+  dataPemain.then(d => {
+    if (!d) { kotak.textContent = "Data cedera gagal dimuat"; return; }
+    let isi = "<h3>Kondisi pemain</h3>";
+    [m.homeTeam, m.awayTeam].forEach(tim => {
+      let kode = tim.tla === "NOT" ? "NFO" : tim.tla;
+      let klub = d.teams.find(x => x.short_name === kode);
+      if (!klub) { isi += "<p>" + tim.shortName + ": data tidak ditemukan</p>"; return; }
+      let skuad = d.elements.filter(p => p.team === klub.id && !["u", "n"].includes(p.status));
+      let kunci = [...skuad].sort((a, b) => b.total_points - a.total_points).slice(0, 5);
+      let absen = skuad.filter(p => ["i", "s", "d"].includes(p.status))
+        .sort((a, b) => b.total_points - a.total_points);
+      let label = { i: "cedera", s: "skorsing", d: "diragukan" };
+      isi += "<p><b>" + tim.shortName + "</b><br>Pemain kunci siap: " +
+        kunci.filter(p => p.status === "a").length + " dari " + kunci.length + "<br><small>" +
+        (absen.map(p => (kunci.includes(p) ? "⭐ " : "") + p.web_name + " (" + label[p.status] +
+          (p.status === "d" && p.chance_of_playing_next_round !== null ? ", peluang main " + p.chance_of_playing_next_round + "%" : "") +
+          ")").join("<br>") || "Tidak ada laporan absen") + "</small></p>";
+    });
+    kotak.innerHTML = isi + "<p><small>⭐ pemain kunci (5 poin Fantasy tertinggi di klub). Kondisi terbaru, belum memengaruhi persentase.</small></p>";
+  });
+};
+</script>
